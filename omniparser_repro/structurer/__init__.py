@@ -127,10 +127,17 @@ class Structurer:
             return type_map[label]
 
         # 基于文本内容启发式判断
-        if not text:
-            return "icon" if label != "region" else "unknown"
         if text_lower.startswith("http") or "." in text_lower[:10]:
             return "link"
+        # 中文常见界面文本关键词
+        cn_keywords = {
+            "button": ["发送", "确定", "取消", "提交", "保存", "删除", "搜索", "新建", "创建"],
+            "input": ["搜索", "输入", "查找", "请输入"],
+            "tab": ["微信", "通讯录", "发现"],
+        }
+        for elem_type, kw_list in cn_keywords.items():
+            if any(kw in text_lower for kw in kw_list):
+                return elem_type
         keywords = {
             "button": ["button", "click", "submit", "ok", "cancel",
                        "save", "delete", "add", "create", "search"],
@@ -143,7 +150,35 @@ class Structurer:
         for elem_type, kw_list in keywords.items():
             if any(kw in text_lower for kw in kw_list):
                 return elem_type
-        return "text"
+
+        # 几何特征后备分类：根据框的大小、比例推断元素类型
+        bbox = detection.get("bbox", [0, 0, 0, 0])
+        bw = bbox[2] - bbox[0]
+        bh = bbox[3] - bbox[1]
+        if bw <= 0 or bh <= 0:
+            return "icon" if not text else "text"
+        ratio = bw / max(bh, 1)
+        area = bw * bh
+
+        # 非常大的区域 → panel
+        if area > 50000:
+            return "panel"
+        # 宽扁且较矮 → 按钮 / 标签栏
+        if 2.0 < ratio < 8 and bh < 32:
+            return "button" if text else "icon"
+        # 高且窄（头像/图标，< 60px 宽）
+        if bw < 60 and bh < 60 and ratio < 1.5:
+            return "icon"
+        # 中等高度、宽扁 → 列表项 / 聊天条目
+        if bh >= 32 and bh < 120 and ratio > 1.5:
+            return "list_item" if text else "icon"
+        # 宽文本行
+        if bh < 40 and ratio > 3:
+            return "text"
+        # 剩余有文字的归 text
+        if text:
+            return "text"
+        return "icon"
 
     def _sort_elements(self, elements: List[dict]) -> List[dict]:
         if self.sort_by == "top_left":

@@ -8,7 +8,7 @@ from typing import Optional
 @dataclass
 class OmniParserConfig:
     # YOLO Detector
-    yolo_model_path: str = "C:/Users/30837/Desktop/icon_detect/model.pt"
+    yolo_model_path: str = "icon_detect/model.pt"
     yolo_confidence_threshold: float = 0.25
     yolo_iou_threshold: float = 0.7
     yolo_device: str = "cpu"

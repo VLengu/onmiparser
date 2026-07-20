@@ -186,7 +186,7 @@ def _remove_contained(elements):
             ox2, oy2 = min(x2, kx2), min(y2, ky2)
             ov = max(0, ox2-ox1)*max(0, oy2-oy1)
             ka = (kx2-kx1)*(ky2-ky1)
-            if area>0 and ov/area>0.7 and (area<500 or area/ka<0.2):
+            if area>0 and ov/area>0.5 and (area<1000 or area/ka<0.4):
                 c = True
                 break
         if not c:

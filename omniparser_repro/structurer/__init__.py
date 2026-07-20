@@ -203,16 +203,17 @@ def _remove_contained_at_structurer(elements):
     keep = []
     for elem, area in wa:
         x1, y1, x2, y2 = elem["bbox"]
-        c = False
+        text = elem.get("text", "")
+        contained = False
         for k in keep:
             kx1, ky1, kx2, ky2 = k["bbox"]
             ox1, oy1 = max(x1, kx1), max(y1, ky1)
             ox2, oy2 = min(x2, kx2), min(y2, ky2)
             ov = max(0, ox2-ox1)*max(0, oy2-oy1)
             ka = (kx2-kx1)*(ky2-ky1)
-            if area>0 and ov/area>0.7 and (area<500 or area/ka<0.2):
-                c = True
+            if area>0 and ov/area>0.5 and (area<1000 or area/ka<0.4):
+                contained = True
                 break
-        if not c:
+        if not contained:
             keep.append(elem)
     return keep

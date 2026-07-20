@@ -26,6 +26,10 @@ class OmniParserConfig:
     output_sort_by: str = "top_left"
     assign_element_ids: bool = True
     # Agent
+    llm_api_key: str = ""
+    llm_base_url: str = "https://api.deepseek.com"
+    llm_model: str = "deepseek-chat"
+    # Agent
     include_screenshot_base64: bool = False
     max_elements: int = 200
     # Visualization

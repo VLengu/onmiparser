@@ -4,12 +4,14 @@ Agent 集成层 - 将 OmniParser 接入 LLM Agent 使用
 """
 from typing import Optional
 import numpy as np
+from .llm_agent import LLMAgent
+
 
 class ScreenAgent:
     """屏幕 Agent - 提供 LLM 友好的屏幕解析接口"""
 
     def __init__(self, omniparser=None, screenshot_func=None):
-        from .omniparser import OmniParser
+        from omniparser_repro import OmniParser
         self.parser = omniparser or OmniParser()
         self.screenshot_func = screenshot_func or self._default_screenshot
 
@@ -41,3 +43,5 @@ class ScreenAgent:
     def get_interactive_elements(self, screenshot=None):
         types = {"button", "input", "link", "dropdown", "checkbox", "tab", "icon"}
         return [e for e in self.observe(screenshot)["elements"] if e.get("type") in types]
+
+__all__ = ["ScreenAgent", "LLMAgent"]

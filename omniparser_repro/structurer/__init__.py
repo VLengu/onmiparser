@@ -37,6 +37,7 @@ class Structurer:
                 - confidence: float
                 - source: str ("detector" | "ocr" | "merged")
         """
+        detections = sorted(detections, key=lambda d: (d["bbox"][2]-d["bbox"][0])*(d["bbox"][3]-d["bbox"][1]))
         elements = []
         used_ocr = [False] * len(ocr_results)
 
@@ -76,6 +77,7 @@ class Structurer:
 
         # 排序 & 去重
         elements = self._deduplicate(elements)
+        elements = _remove_contained_at_structurer(elements)
         elements = self._sort_elements(elements)
 
         # 裁剪到最大数量
@@ -100,9 +102,12 @@ class Structurer:
         return inter / union if union > 0 else 0
 
     def _contains(self, outer, inner):
-        """检查 outer 框是否包含 inner 框"""
-        return (outer[0] <= inner[0] and outer[1] <= inner[1]
-                and outer[2] >= inner[2] and outer[3] >= inner[3])
+        """检查 outer 框是否显著覆盖 inner 框（面积重叠率 > 50%）"""
+        x1 = max(outer[0], inner[0]); y1 = max(outer[1], inner[1])
+        x2 = min(outer[2], inner[2]); y2 = min(outer[3], inner[3])
+        overlap = max(0, x2-x1)*max(0, y2-y1)
+        ia = (inner[2]-inner[0])*(inner[3]-inner[1])
+        return ia > 0 and overlap/ia > 0.5
 
     def _infer_type(self, detection: dict, text: str) -> str:
         """根据检测结果和文本推断 UI 元素类型"""
@@ -188,3 +193,26 @@ class Structurer:
             else:
                 lines.append(f"[{elem_id}] type={elem_type} bbox=[{x1},{y1},{x2},{y2}]")
         return "\n".join(lines)
+
+
+def _remove_contained_at_structurer(elements):
+    if not elements:
+        return elements
+    wa = [(e, (e["bbox"][2]-e["bbox"][0])*(e["bbox"][3]-e["bbox"][1])) for e in elements]
+    wa.sort(key=lambda x: x[1], reverse=True)
+    keep = []
+    for elem, area in wa:
+        x1, y1, x2, y2 = elem["bbox"]
+        c = False
+        for k in keep:
+            kx1, ky1, kx2, ky2 = k["bbox"]
+            ox1, oy1 = max(x1, kx1), max(y1, ky1)
+            ox2, oy2 = min(x2, kx2), min(y2, ky2)
+            ov = max(0, ox2-ox1)*max(0, oy2-oy1)
+            ka = (kx2-kx1)*(ky2-ky1)
+            if area>0 and ov/area>0.7 and (area<500 or area/ka<0.2):
+                c = True
+                break
+        if not c:
+            keep.append(elem)
+    return keep

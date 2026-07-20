@@ -1,95 +1,112 @@
-﻿"""
-增强版检测器 - 添加 OCR 文本区域的候选框
-"""
+
 import numpy as np
 
-
 class EnhancedDetector:
-    """在边缘检测基础上增加文本区域嗅探"""
-
     def __init__(self, base_detector):
         self.base = base_detector
 
-    def detect(self, image: np.ndarray) -> list:
+    def detect(self, image):
         h, w = image.shape[:2]
         detections = self.base.detect(image)
+        text_regions = self._find_text_regions(image, h, w)
+        for tr_box, _ in text_regions:
+            overlaps = False
+            for d in detections:
+                if self._bbox_iou(tr_box, d["bbox"]) > 0.5:
+                    overlaps = True
+                    break
+            if not overlaps:
+                detections.append({"bbox": tr_box, "label": "text_region", "confidence": 0.4, "class_id": -1, "source": "text_hint"})
+        return detections
 
-        # 灰度化
+    def _find_text_regions(self, image, h, w):
         if image.ndim == 3:
             gray = np.dot(image[..., :3], [0.299, 0.587, 0.114])
         else:
             gray = image.copy()
         gray = gray.astype(np.float32)
-
-        # MSER-like: 寻找稳定的低强度区域（文本候选）
-        _, binary = cv2_threshold_inv(gray, 0.3)
-        binary = binary.astype(np.uint8) * 255
-
-        # 形态学膨胀连接相邻字符
-        text_kernel = np.ones((1, 5), dtype=np.uint8)
-        dilated = dilate(binary, text_kernel)
-
-        # 连通域
-        labels = connected_components(dilated)
-        for label_id in range(1, labels.max() + 1):
+        thresh_val = gray.max() * 0.3
+        text_mask = (gray < thresh_val).astype(np.uint8)
+        h_dilated = self._dilate_h(text_mask, 5)
+        labels = self._cc_label(h_dilated)
+        regions = []
+        for label_id in range(1, int(labels.max()) + 1):
             ys, xs = np.where(labels == label_id)
             if len(ys) < 30:
                 continue
-            x1, y1 = xs.min(), ys.min()
-            x2, y2 = xs.max(), ys.max()
+            x1, y1 = int(xs.min()), int(ys.min())
+            x2, y2 = int(xs.max()), int(ys.max())
             bw, bh = x2 - x1, y2 - y1
             if bw < 20 or bh < 5 or bh > h * 0.15:
                 continue
-            # 去重
-            new_box = [float(x1), float(y1), float(x2), float(y2)]
-            overlaps = False
-            for d in detections:
-                if bbox_iou(new_box, d["bbox"]) > 0.5:
-                    overlaps = True
-                    break
-            if not overlaps:
-                detections.append({
-                    "bbox": new_box,
-                    "label": "text_region",
-                    "confidence": 0.4,
-                    "class_id": -1,
-                    "source": "text_hint",
-                })
+            regions.append(([float(x1), float(y1), float(x2), float(y2)], len(ys)))
+        return regions
 
-        return detections
+    @staticmethod
+    def _dilate_h(binary, width=5):
+        h, w = binary.shape
+        result = binary.copy()
+        half = width // 2
+        for i in range(h):
+            ones = np.where(binary[i] == 1)[0]
+            if len(ones) == 0:
+                continue
+            for pos in ones:
+                result[i, max(0, pos-half):min(w, pos+half+1)] = 1
+        return result
 
+    @staticmethod
+    def _cc_label(binary):
+        h, w = binary.shape
+        labels = np.zeros((h, w), dtype=np.int32)
+        nl = 1
+        parent = {}
+        def find(x):
+            while parent[x] != x:
+                parent[x] = parent[parent[x]]
+                x = parent[x]
+            return x
+        def union(x, y):
+            rx, ry = find(x), find(y)
+            if rx != ry:
+                parent[ry] = rx
+        for y in range(h):
+            for x in range(w):
+                if binary[y, x] == 0:
+                    continue
+                nbrs = []
+                if y > 0 and labels[y-1, x] > 0:
+                    nbrs.append(labels[y-1, x])
+                if x > 0 and labels[y, x-1] > 0:
+                    nbrs.append(labels[y, x-1])
+                if not nbrs:
+                    labels[y, x] = nl
+                    parent[nl] = nl
+                    nl += 1
+                else:
+                    m = min(nbrs)
+                    labels[y, x] = m
+                    for e in nbrs:
+                        if e != m:
+                            union(m, e)
+        nids = {}
+        nl2 = 1
+        for y in range(h):
+            for x in range(w):
+                if labels[y, x] > 0:
+                    r = find(labels[y, x])
+                    if r not in nids:
+                        nids[r] = nl2
+                        nl2 += 1
+                    labels[y, x] = nids[r]
+        return labels
 
-def bbox_iou(box1, box2):
-    x1 = max(box1[0], box2[0])
-    y1 = max(box1[1], box2[1])
-    x2 = min(box1[2], box2[2])
-    y2 = min(box1[3], box2[3])
-    inter = max(0, x2 - x1) * max(0, y2 - y1)
-    a1 = (box1[2] - box1[0]) * (box1[3] - box1[1])
-    a2 = (box2[2] - box2[0]) * (box2[3] - box2[1])
-    u = a1 + a2 - inter
-    return inter / u if u > 0 else 0
-
-
-def cv2_threshold_inv(gray: np.ndarray, thresh_ratio: float) -> tuple:
-    thresh_val = gray.max() * thresh_ratio
-    binary = (gray < thresh_val).astype(np.uint8)
-    return None, binary
-
-
-def dilate(img: np.ndarray, kernel: np.ndarray) -> np.ndarray:
-    kh, kw = kernel.shape
-    ph, pw = kh // 2, kw // 2
-    p = np.pad(img, ((ph, ph), (pw, pw)), mode="constant")
-    r = np.zeros_like(img)
-    for i in range(img.shape[0]):
-        for j in range(img.shape[1]):
-            r[i, j] = np.max(p[i:i+kh, j:j+kw] * kernel)
-    return r
-
-
-def connected_components(binary: np.ndarray) -> np.ndarray:
-    """简易连通域标记"""
-    from . import UIDetector
-    return UIDetector._connected_components(binary)
-
+    @staticmethod
+    def _bbox_iou(box1, box2):
+        x1 = max(box1[0], box2[0]); y1 = max(box1[1], box2[1])
+        x2 = min(box1[2], box2[2]); y2 = min(box1[3], box2[3])
+        inter = max(0, x2-x1)*max(0, y2-y1)
+        a1 = (box1[2]-box1[0])*(box1[3]-box1[1])
+        a2 = (box2[2]-box2[0])*(box2[3]-box2[1])
+        u = a1 + a2 - inter
+        return inter/u if u > 0 else 0

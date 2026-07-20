@@ -105,6 +105,7 @@ class UIDetector:
                 "source": "edge",
             })
 
+        elements = self._merge_nearby_boxes(elements, h, w)
         return elements
 
     def detect_and_filter_ui(self, image):
@@ -120,3 +121,74 @@ class UIDetector:
         if area_ratio > 0.1: return "panel"
         return "region"
 
+
+    @staticmethod
+    def _merge_nearby_boxes(elements, img_h, img_w):
+        if not elements:
+            return []
+        boxes = sorted(elements, key=lambda e: (e["bbox"][1], e["bbox"][0]))
+        used = [False] * len(boxes)
+        merged = []
+        for i in range(len(boxes)):
+            if used[i]:
+                continue
+            x1, y1, x2, y2 = boxes[i]["bbox"]
+            conf = boxes[i]["confidence"]
+            label = boxes[i]["label"]
+            used[i] = True
+            while True:
+                expanded = False
+                for j in range(len(boxes)):
+                    if used[j]:
+                        continue
+                    bx1, by1, bx2, by2 = boxes[j]["bbox"]
+                    v_overlap = min(y2, by2) - max(y1, by1)
+                    h_overlap = min(x2, bx2) - max(x1, bx1)
+                    h_gap = max(0, bx1 - x2, x1 - bx2)
+                    v_gap = max(0, by1 - y2, y1 - by2)
+                    merge = False
+                    if v_overlap > 2 and h_gap < 8:
+                        merge = True
+                    elif h_overlap > 2 and v_gap < 8:
+                        merge = True
+                    elif (x1 <= bx1 + 5 and y1 <= by1 + 5 and x2 >= bx2 - 5 and y2 >= by2 - 5):
+                        merge = True
+                    elif (bx1 <= x1 + 5 and by1 <= y1 + 5 and bx2 >= x2 - 5 and by2 >= y2 - 5):
+                        merge = True
+                    if merge:
+                        x1 = min(x1, bx1); y1 = min(y1, by1)
+                        x2 = max(x2, bx2); y2 = max(y2, by2)
+                        conf = max(conf, boxes[j]["confidence"])
+                        used[j] = True
+                        expanded = True
+                if not expanded:
+                    break
+            bw = x2 - x1; bh = y2 - y1
+            if bh < 8 or bw / max(bh, 1) < 0.15:
+                continue
+            merged.append({"bbox": [float(x1), float(y1), float(x2), float(y2)], "label": label, "confidence": conf, "class_id": -1, "source": "edge"})
+        merged = _remove_contained(merged)
+        return merged
+
+
+def _remove_contained(elements):
+    if not elements:
+        return elements
+    wa = [(e, (e["bbox"][2]-e["bbox"][0])*(e["bbox"][3]-e["bbox"][1])) for e in elements]
+    wa.sort(key=lambda x: x[1], reverse=True)
+    keep = []
+    for elem, area in wa:
+        x1, y1, x2, y2 = elem["bbox"]
+        c = False
+        for k in keep:
+            kx1, ky1, kx2, ky2 = k["bbox"]
+            ox1, oy1 = max(x1, kx1), max(y1, ky1)
+            ox2, oy2 = min(x2, kx2), min(y2, ky2)
+            ov = max(0, ox2-ox1)*max(0, oy2-oy1)
+            ka = (kx2-kx1)*(ky2-ky1)
+            if area>0 and ov/area>0.7 and (area<500 or area/ka<0.2):
+                c = True
+                break
+        if not c:
+            keep.append(elem)
+    return keep

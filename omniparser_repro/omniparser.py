@@ -8,6 +8,7 @@ from PIL import Image
 
 from .config import OmniParserConfig
 from .detection import UIDetector
+from .detection.detector import EnhancedDetector
 from .ocr import OCREngine
 from .structurer import Structurer
 from .utils.visualizer import draw_combined_result, save_result
@@ -31,11 +32,11 @@ class OmniParser:
             return
         cfg = self.config
 
-        self.detector = UIDetector(
+        self.detector = EnhancedDetector(UIDetector(
             conf_threshold=cfg.yolo_confidence_threshold,
             iou_threshold=cfg.yolo_iou_threshold,
             imgsz=cfg.yolo_image_size,
-        )
+        ))
 
         self.ocr = OCREngine(
             languages=cfg.ocr_languages,

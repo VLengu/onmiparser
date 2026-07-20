@@ -30,7 +30,7 @@ class YOLODetector:
             return elements
         names = results.names
         for det in results.boxes:
-            x1, y1, x2, y2 = det.xxyx[0].tolist()
+            x1, y1, x2, y2 = det.xyxy[0].tolist()
             cls_id = int(det.cls[0])
             conf = float(det.conf[0])
             x1 = max(0, min(w, x1))

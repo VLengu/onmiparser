@@ -1,5 +1,6 @@
 from typing import Optional
 import numpy as np
+from .attention import parse_location, crop_image, offset_elements
 # ScreenAgent imported lazily
 
 
@@ -33,7 +34,7 @@ class LLMAgent:
         """Parse only a screen region (normalized 0-1). Faster."""
         screenshot = self.screen_agent.screenshot_func()
         cropped, (ox, oy) = crop_image(screenshot, region)
-        result = self.parser.parse(cropped)
+        result = self.screen_agent.parser.parse(cropped)
         offset_elements(result["elements"], ox, oy)
         return result
 
@@ -136,6 +137,7 @@ class LLMAgent:
 
     def run(self, instruction: str, max_steps: int = 10):
         """Observe -> Think -> Act loop."""
+        location, cleaned_instruction = parse_location(instruction)
         print("\n=== LLM Agent started ===")
         print(f"Instruction: {instruction}\n")
 
@@ -146,8 +148,12 @@ class LLMAgent:
             screen_desc = self.describe_screen(result)
             print(f"Screen parsed: {result['element_count']} elements")
 
-            actions = self.think(screen_desc, instruction)
+            actions = self.think(screen_desc, cleaned_instruction if location else instruction)
             print(f"LLM actions:\n{actions}\n")
+            confirm = input('Continue? (y/n): ').strip().lower()
+            if confirm != 'y':
+                print('Stopped by user')
+                return
 
             if "done" in actions.strip().lower():
                 print("Task completed!")

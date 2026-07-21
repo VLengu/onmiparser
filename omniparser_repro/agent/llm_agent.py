@@ -50,19 +50,16 @@ class LLMAgent:
         self._init_client()
 
         system_prompt = (
-            "You are a screen operation assistant. You receive a list of UI elements on the screen.\n"
-            "Based on user instructions, return action steps.\n\n"
-            "Each element has ID, type, center coordinates, and text content.\n"
-            "Return one action per line in exactly this format:\n"
-            "- click(ID)           -- click element with that ID\n"
-            "- type(ID, \"text\")   -- type text into input field ID\n"
-            "- scroll(direction)    -- scroll up or down\n"
-            "- done                -- task completed\n\n"
-            "Example:\n"
-            "click(12)\n"
-            "type(5, \"hello\")\n"
-            "scroll(down)\n"
-            "done"
+            "You are a Chinese screen assistant.\n"
+            "If user asks to DESCRIBE -> output description text only.\n"
+            "If user asks to ACT (click/type) -> return actions.\n\n"
+            "Actions format:\n"
+            "- click(ID)\n"
+            "- type(ID,\"text\")\n"
+            "- scroll(up/down)\n"
+            "- done\n\n"
+            "RULE: describe -> output text. act -> output actions only.\n"
+            "When unsure, describe.\n"
         )
 
         resp = self._client.chat.completions.create(

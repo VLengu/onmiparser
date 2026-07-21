@@ -29,6 +29,14 @@ class LLMAgent:
         """Take a screenshot and parse it with OmniParser."""
         return self.screen_agent.observe()
 
+    def observe_region(self, region: tuple) -> dict:
+        """Parse only a screen region (normalized 0-1). Faster."""
+        screenshot = self.screen_agent.screenshot_func()
+        cropped, (ox, oy) = crop_image(screenshot, region)
+        result = self.parser.parse(cropped)
+        offset_elements(result["elements"], ox, oy)
+        return result
+
     def describe_screen(self, result: dict) -> str:
         """Format parsed screen for LLM consumption."""
         lines = [f"\u5c4f\u5e55\u4e0a\u6709 {result['element_count']} \u4e2aUI\u5143\u7d20\uff1a"]
@@ -134,7 +142,7 @@ class LLMAgent:
         for step in range(1, max_steps + 1):
             print(f"\n--- Step {step} ---")
 
-            result = self.observe()
+            result = self.observe_region(location) if location else self.observe()
             screen_desc = self.describe_screen(result)
             print(f"Screen parsed: {result['element_count']} elements")
 
